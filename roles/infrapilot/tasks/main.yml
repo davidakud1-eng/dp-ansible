@@ -1,0 +1,129 @@
+---
+- name: Validate InfraPilot release and listen port
+  ansible.builtin.assert:
+    that:
+      - infrapilot_revision is match('^[a-f0-9]{40}$')
+      - infrapilot_port | int >= 1024
+      - infrapilot_port | int <= 65535
+    fail_msg: Set infrapilot_revision to an approved full Git SHA and use a port from 1024 to 65535.
+
+- name: Validate InfraPilot database settings
+  ansible.builtin.assert:
+    that:
+      - vault_infrapilot_database_url is defined
+      - vault_infrapilot_database_url is match('^postgres(?:ql)?://[^\s"\\]+$')
+    fail_msg: Configure the URL-encoded PostgreSQL connection string in vault_infrapilot_database_url.
+  no_log: true
+
+- name: Install InfraPilot runtime dependencies
+  ansible.builtin.package:
+    name:
+      - acl
+      - git
+      - python3.11
+      - python3.11-pip
+    state: present
+
+- name: Create InfraPilot service group
+  ansible.builtin.group:
+    name: infrapilot
+    system: true
+
+- name: Create InfraPilot service account
+  ansible.builtin.user:
+    name: infrapilot
+    group: infrapilot
+    shell: /sbin/nologin
+    home: /opt/infrapilot
+    create_home: false
+    system: true
+
+- name: Create InfraPilot release directory
+  ansible.builtin.file:
+    path: "/opt/infrapilot/releases/{{ infrapilot_revision }}"
+    state: directory
+    owner: infrapilot
+    group: infrapilot
+    mode: "0755"
+
+- name: Check out the approved InfraPilot release
+  ansible.builtin.git:
+    repo: "{{ infrapilot_repository }}"
+    dest: "/opt/infrapilot/releases/{{ infrapilot_revision }}/source"
+    version: "{{ infrapilot_revision }}"
+  become_user: infrapilot
+
+- name: Create the release Python environment
+  ansible.builtin.command:
+    argv:
+      - /usr/bin/python3.11
+      - -m
+      - venv
+      - "/opt/infrapilot/releases/{{ infrapilot_revision }}/venv"
+    creates: "/opt/infrapilot/releases/{{ infrapilot_revision }}/venv/bin/python"
+  become_user: infrapilot
+
+- name: Install the approved InfraPilot package
+  ansible.builtin.command:
+    argv:
+      - "/opt/infrapilot/releases/{{ infrapilot_revision }}/venv/bin/python"
+      - -m
+      - pip
+      - install
+      - "/opt/infrapilot/releases/{{ infrapilot_revision }}/source"
+    creates: "/opt/infrapilot/releases/{{ infrapilot_revision }}/venv/bin/infrapilot"
+  become_user: infrapilot
+  notify: Restart InfraPilot API
+
+- name: Link the InfraPilot CLI
+  ansible.builtin.file:
+    src: "/opt/infrapilot/releases/{{ infrapilot_revision }}/venv/bin/infrapilot"
+    dest: /usr/local/bin/infrapilot
+    state: link
+
+- name: Create the InfraPilot configuration directory
+  ansible.builtin.file:
+    path: /etc/infrapilot
+    state: directory
+    owner: root
+    group: root
+    mode: "0700"
+
+- name: Write the service database connection from Vault
+  ansible.builtin.template:
+    src: infrapilot.env.j2
+    dest: /etc/infrapilot/infrapilot.env
+    owner: root
+    group: root
+    mode: "0600"
+  no_log: true
+  notify: Restart InfraPilot API
+
+- name: Install the InfraPilot systemd unit
+  ansible.builtin.template:
+    src: infrapilot.service.j2
+    dest: /etc/systemd/system/infrapilot.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart InfraPilot API
+
+- name: Apply pending InfraPilot service changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the InfraPilot API
+  ansible.builtin.systemd_service:
+    name: infrapilot
+    state: started
+    enabled: true
+
+- name: Verify the loopback InfraPilot API
+  ansible.builtin.uri:
+    url: "http://127.0.0.1:{{ infrapilot_port }}/projects"
+    status_code: 200
+    use_proxy: false
+  register: infrapilot_api_probe
+  until: infrapilot_api_probe.status == 200
+  retries: 12
+  delay: 5
+  when: not ansible_check_mode

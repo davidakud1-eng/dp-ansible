@@ -1,0 +1,20 @@
+[Unit]
+Description=InfraPilot API
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=infrapilot
+Group=infrapilot
+WorkingDirectory=/opt/infrapilot/releases/{{ infrapilot_revision }}
+EnvironmentFile=/etc/infrapilot/infrapilot.env
+ExecStartPre=/opt/infrapilot/releases/{{ infrapilot_revision }}/venv/bin/infrapilot init-db
+ExecStart=/opt/infrapilot/releases/{{ infrapilot_revision }}/venv/bin/python -m uvicorn infrapilot.api:app --host 127.0.0.1 --port {{ infrapilot_port | int }}
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target

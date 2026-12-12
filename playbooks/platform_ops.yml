@@ -85,3 +85,8 @@
     - role: platform_ssh
       tags:
         - platform_ssh
+
+    - role: infrapilot
+      when: infrapilot_enabled | default(false) | bool
+      tags:
+        - infrapilot

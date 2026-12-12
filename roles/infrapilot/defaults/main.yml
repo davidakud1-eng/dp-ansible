@@ -1,0 +1,5 @@
+---
+infrapilot_enabled: false
+infrapilot_repository: https://github.com/davidakud1-eng/infrapilot.git
+infrapilot_revision: ""
+infrapilot_port: 8000

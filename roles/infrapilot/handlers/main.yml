@@ -1,0 +1,6 @@
+---
+- name: Restart InfraPilot API
+  ansible.builtin.systemd_service:
+    name: infrapilot
+    daemon_reload: true
+    state: restarted

@@ -125,3 +125,40 @@ In CI, all of this runs via the `Jenkinsfile` in this repo — see
 
 See `docs/architecture.md` §6 for the current list — kept there rather
 than duplicated here so there's one place it can go stale.
+
+## Install InfraPilot on Platform Ops
+
+The `infrapilot` role runs on the Platform Ops host when explicitly enabled.
+It installs an approved source commit into its own virtual environment,
+enables the dashboard and API under systemd, and initializes the database
+schema. Use a PostgreSQL database allocated to InfraPilot and reachable
+from Platform Ops.
+
+Set the following in `inventory/group_vars/platform_ops.yml`, using the
+full SHA of a pushed InfraPilot commit.
+
+```yaml
+infrapilot_enabled: true
+infrapilot_revision: "<full 40-character Git SHA>"
+```
+
+Add `vault_infrapilot_database_url` to the existing encrypted Vault variables.
+Use a PostgreSQL URL with percent-encoded credentials. The role writes it
+to a root-readable service environment file and suppresses the task output.
+The default repository is public. Override `infrapilot_repository` if the
+host has access to a different approved source.
+
+The role runs with `playbooks/platform_ops.yml` during bootstrap. To install
+or update it on an already configured host, use that playbook with
+`--tags infrapilot`, your normal inventory and Vault options, and current
+Terraform-generated variables. Run the production inventory from Platform
+Ops because the inventory configures that host locally.
+
+The API listens on loopback port 8000 by default. Use an SSH tunnel from
+your laptop with your existing access to Platform Ops.
+
+```bash
+ssh -N -L 8000:127.0.0.1:8000 ec2-user@PLATFORM_OPS_HOST
+```
+
+Open http://127.0.0.1:8000/dashboard while the tunnel is open.
