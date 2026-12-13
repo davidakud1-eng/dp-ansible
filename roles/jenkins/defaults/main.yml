@@ -65,6 +65,7 @@ jenkins_pipeline_script_path: "Jenkinsfile"
 jenkins_pipeline_jobs:
   - name: "dp-mywebapp"
     repository_url: "https://github.com/davidakud1-eng/dp-mywebapp.git"
+    infrapilot_parameters: true
 
   - name: "dp-ansible"
     repository_url: "https://github.com/davidakud1-eng/dp-ansible.git"
